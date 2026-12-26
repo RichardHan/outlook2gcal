@@ -81,6 +81,15 @@ def test_network_error_hides_tenant():
     assert "tenant" not in str(error.value)
 
 
+def test_wrong_tenant_is_a_clear_error():
+    def reject(*args, **kwargs):
+        raise ValueError("Unable to get authority configuration for https://login.example/tenant")
+
+    with pytest.raises(auth.AuthError, match="Check MS_TENANT_ID") as error:
+        auth.get_token(CONFIG, app_factory=reject)
+    assert "login.example" not in str(error.value)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("localhost", 0))
