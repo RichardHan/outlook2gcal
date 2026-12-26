@@ -33,7 +33,8 @@ def fake_read(monkeypatch):
         def __init__(self, token):
             pass
 
-        def read_events(self, start, end):
+        def read_events(self, start, end, titles):
+            assert not titles
             windows.append((end - start).days)
             return RESULT
 

@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from urllib.parse import urlparse
 
@@ -11,8 +11,8 @@ import requests
 from .http import RequestFailed, send
 
 BASE_URL = "https://graph.microsoft.com/v1.0"
-# Titles, bodies, attendees and locations are never requested.
-FIELDS = "id,start,end,isAllDay,isCancelled,responseStatus"
+# Bodies, attendees and locations are never requested. Titles are added only on request.
+FIELDS = "id,start,end,isAllDay,isCancelled,responseStatus,showAs"
 PAGE_SIZE = 50
 
 
@@ -28,6 +28,8 @@ class Event:
     start: datetime | date
     end: datetime | date
     all_day: bool
+    free: bool = False
+    title: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -47,13 +49,13 @@ class GraphClient:
         self._session = session or requests.Session()
         self._sleep = sleep
 
-    def read_events(self, start: datetime, end: datetime) -> ReadResult:
+    def read_events(self, start: datetime, end: datetime, *, titles: bool = False) -> ReadResult:
         """Read every page in the window, or raise. Never returns a partial result."""
         url = f"{BASE_URL}/me/calendarView"
         params = {
             "startDateTime": _utc_text(start),
             "endDateTime": _utc_text(end),
-            "$select": FIELDS,
+            "$select": f"{FIELDS},subject" if titles else FIELDS,
             "$top": str(PAGE_SIZE),
         }
         events: dict[str, Event] = {}
@@ -103,11 +105,12 @@ def _utc_text(value: datetime) -> str:
 def _parse_event(item: dict) -> Event:
     start, end = _parse_time(item["start"]), _parse_time(item["end"])
     all_day = bool(item.get("isAllDay"))
+    extra = {"free": item.get("showAs") == "free", "title": item.get("subject")}
     if all_day:
         # Graph gives midnight to midnight for all-day events. They are calendar dates,
         # so converting them to a local zone would move them to another day.
-        return Event(item["id"], start.date(), end.date(), True)
-    return Event(item["id"], start, end, False)
+        return Event(item["id"], start.date(), end.date(), True, **extra)
+    return Event(item["id"], start, end, False, **extra)
 
 
 def _parse_time(value: dict) -> datetime:

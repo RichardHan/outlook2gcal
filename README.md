@@ -2,7 +2,7 @@
 
 One-way sync from an Outlook (Microsoft 365) calendar to a dedicated Google Calendar.
 
-> **Status: early development.** It can read Outlook and create the Google calendar, but does not copy events yet. See [TODO.md](TODO.md).
+> **Status: early development.** Manual sync works. Running on a schedule is not set up yet. See [TODO.md](TODO.md).
 
 ## Design
 
@@ -57,12 +57,18 @@ Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo. Pr
 ## Usage
 
 ```sh
+uv run outlook2gcal sync --dry-run       # print what would change
+uv run outlook2gcal sync                 # copy changes to Google
 uv run outlook2gcal read                 # 7 days back, 60 days ahead
 uv run outlook2gcal read --days-back 0 --days-ahead 14
 uv run outlook2gcal read --count-only    # no time slots
 ```
 
-`read` prints the number of events and their time slots. Titles are not requested from Outlook. The first run opens a browser to sign in; later runs use the cached token. With `--no-browser`, it exits with code 3 when sign-in is needed.
+`sync` creates, updates and deletes only what changed, and prints counts. It never touches events without its own tag. If a run would delete an unusually large share of events, it stops and asks for `--force`. Events older than the window stay in Google.
+
+By default, events are titled "Busy". To copy titles, set `OUTLOOK2GCAL_MODE=title` in `config.env` or use `--mode title`. Titles are then stored in your Google account, so check your organization's rules first. Changing the mode updates the events in the window on the next run.
+
+`read` prints the number of events and their time slots. It never requests titles from Outlook. The first run opens a browser to sign in; later runs use the cached token. With `--no-browser`, it exits with code 3 when sign-in is needed.
 
 ## Development
 

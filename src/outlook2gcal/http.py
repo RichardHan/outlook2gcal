@@ -55,6 +55,8 @@ def send(
             retry = repeatable
         else:
             status = response.status_code
+            if status == 204:
+                return {}
             if 200 <= status < 300:
                 try:
                     return response.json()

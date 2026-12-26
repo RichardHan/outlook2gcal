@@ -79,6 +79,15 @@ def test_requests_utc_window_without_private_fields():
     assert event.start == datetime(2030, 1, 7, 9, tzinfo=UTC)
 
 
+def test_titles_are_requested_only_when_asked():
+    graph = FakeGraph(page(item("a", subject="Made-up title", showAs="free")))
+    client = GraphClient("fake-token", session=graph)
+    event = client.read_events(START, END, titles=True).events[0]
+    assert "subject" in graph.calls[0][1]["params"]["$select"].split(",")
+    assert (event.title, event.free) == ("Made-up title", True)
+    assert "Made-up title" not in repr(event)
+
+
 def test_failed_later_page_raises_instead_of_returning_part():
     graph = FakeGraph(page(item("a"), next=NEXT), FakeResponse(status=403))
     with pytest.raises(GraphError, match="403"):

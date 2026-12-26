@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 from .auth import AuthError, SignInRequired, get_token
-from .config import ConfigError, load_microsoft_config
+from .config import MODE_KEY, ConfigError, load_microsoft_config, load_mode
 from .google_auth import get_google_token
-from .google_calendar import DEFAULT_NAME, GoogleClient, GoogleError
+from .google_calendar import DEFAULT_NAME, GoogleClient, GoogleError, load_calendar_id
 from .graph import Event, GraphClient, GraphError, ReadResult
+from .sync import MODES, TITLE, TooManyDeletes, apply_plan, check_deletes, make_plan
 
 EXIT_ERROR = 1
 EXIT_SIGN_IN = 3  # 2 is argparse's usage error
@@ -29,12 +30,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=version("outlook2gcal"))
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="read Outlook and print the count and time slots")
-    read.add_argument("--days-back", type=_days, default=7, help="default: %(default)s")
-    read.add_argument("--days-ahead", type=_days, default=60, help="default: %(default)s")
     read.add_argument("--count-only", action="store_true", help="do not print time slots")
-    read.add_argument(
-        "--no-browser", action="store_true", help=f"exit with {EXIT_SIGN_IN} if sign-in is needed"
+    sync = commands.add_parser("sync", help="copy changes from Outlook to the Google calendar")
+    sync.add_argument("--dry-run", action="store_true", help="print the counts, change nothing")
+    sync.add_argument(
+        "--mode", choices=MODES, help=f"what to copy (default: {MODE_KEY}, or busy if not set)"
     )
+    sync.add_argument("--force", action="store_true", help="allow an unusually large deletion")
+    for command in (read, sync):
+        command.add_argument("--days-back", type=_days, default=7, help="default: %(default)s")
+        command.add_argument("--days-ahead", type=_days, default=60, help="default: %(default)s")
+        command.add_argument(
+            "--no-browser",
+            action="store_true",
+            help=f"exit with {EXIT_SIGN_IN} if sign-in is needed",
+        )
     google = commands.add_parser(
         "setup-google", help="sign in to Google and create the dedicated calendar"
     )
@@ -66,13 +76,38 @@ def print_result(result: ReadResult, *, count_only: bool) -> None:
             print(slot)
 
 
-def run_read(args: argparse.Namespace) -> None:
+def read_outlook(
+    args: argparse.Namespace, *, titles: bool = False
+) -> tuple[ReadResult, datetime, datetime]:
     now = datetime.now(UTC)
+    start, end = now - timedelta(days=args.days_back), now + timedelta(days=args.days_ahead)
     token = get_token(load_microsoft_config(), allow_browser=not args.no_browser)
-    result = GraphClient(token).read_events(
-        now - timedelta(days=args.days_back), now + timedelta(days=args.days_ahead)
-    )
+    return GraphClient(token).read_events(start, end, titles=titles), start, end
+
+
+def run_read(args: argparse.Namespace) -> None:
+    result, _, _ = read_outlook(args)
     print_result(result, count_only=args.count_only)
+
+
+def run_sync(args: argparse.Namespace) -> None:
+    mode = args.mode or load_mode()
+    calendar_id = load_calendar_id()
+    if not calendar_id:
+        raise ConfigError("No Google calendar yet. Run: outlook2gcal setup-google")
+    client = GoogleClient(get_google_token(allow_browser=not args.no_browser))
+    # Any page that fails raises here, so an incomplete read can never cause deletions.
+    result, start, end = read_outlook(args, titles=mode == TITLE)
+    plan = make_plan(result.events, client.list_events(calendar_id, start, end), start, end, mode)
+    if not args.force and not args.dry_run:
+        check_deletes(plan)
+    if not args.dry_run:
+        apply_plan(client, calendar_id, plan)
+    print(
+        f"{'Dry run, nothing changed: ' if args.dry_run else ''}"
+        f"{len(plan.create)} created, {len(plan.update)} updated, "
+        f"{len(plan.delete)} deleted, {plan.unchanged} unchanged ({mode} mode)"
+    )
 
 
 def run_setup_google(args: argparse.Namespace) -> None:
@@ -85,11 +120,11 @@ def run_setup_google(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        {"read": run_read, "setup-google": run_setup_google}[args.command](args)
+        {"read": run_read, "sync": run_sync, "setup-google": run_setup_google}[args.command](args)
     except SignInRequired as exc:
         print(exc, file=sys.stderr)
         return EXIT_SIGN_IN
-    except (AuthError, ConfigError, GoogleError, GraphError) as exc:
+    except (AuthError, ConfigError, GoogleError, GraphError, TooManyDeletes) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     return 0
