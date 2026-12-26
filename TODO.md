@@ -44,7 +44,8 @@ Each milestone should be its own PR.
 
 - [x] Default mode `busy`: time only, title "Busy"
 - [x] Optional mode `title`: time and title
-- [x] Never copy body, attendees, location or meeting links
+- [x] Optional mode `full`: also body text, attendees, location and meeting link
+- [x] Never set Google attendees, so nobody receives an invitation
 - [x] Do not log event titles or tokens
 
 ## 6. Run on a schedule

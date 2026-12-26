@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 from .auth import AuthError, SignInRequired, get_token
-from .config import MODE_KEY, ConfigError, load_microsoft_config, load_mode
+from .config import BUSY, MODE_KEY, MODES, ConfigError, load_microsoft_config, load_mode
 from .google_auth import get_google_token
 from .google_calendar import DEFAULT_NAME, GoogleClient, GoogleError, load_calendar_id
 from .graph import Event, GraphClient, GraphError, ReadResult
-from .sync import MODES, TITLE, TooManyDeletes, apply_plan, check_deletes, make_plan
+from .sync import TooManyDeletes, apply_plan, check_deletes, count_shortened, make_plan
 
 EXIT_ERROR = 1
 EXIT_SIGN_IN = 3  # 2 is argparse's usage error
@@ -77,12 +77,12 @@ def print_result(result: ReadResult, *, count_only: bool) -> None:
 
 
 def read_outlook(
-    args: argparse.Namespace, *, titles: bool = False
+    args: argparse.Namespace, *, mode: str = BUSY
 ) -> tuple[ReadResult, datetime, datetime]:
     now = datetime.now(UTC)
     start, end = now - timedelta(days=args.days_back), now + timedelta(days=args.days_ahead)
     token = get_token(load_microsoft_config(), allow_browser=not args.no_browser)
-    return GraphClient(token).read_events(start, end, titles=titles), start, end
+    return GraphClient(token).read_events(start, end, mode=mode), start, end
 
 
 def run_read(args: argparse.Namespace) -> None:
@@ -97,7 +97,7 @@ def run_sync(args: argparse.Namespace) -> None:
         raise ConfigError("No Google calendar yet. Run: outlook2gcal setup-google")
     client = GoogleClient(get_google_token(allow_browser=not args.no_browser))
     # Any page that fails raises here, so an incomplete read can never cause deletions.
-    result, start, end = read_outlook(args, titles=mode == TITLE)
+    result, start, end = read_outlook(args, mode=mode)
     plan = make_plan(result.events, client.list_events(calendar_id, start, end), start, end, mode)
     if not args.force and not args.dry_run:
         check_deletes(plan)
@@ -108,6 +108,8 @@ def run_sync(args: argparse.Namespace) -> None:
         f"{len(plan.create)} created, {len(plan.update)} updated, "
         f"{len(plan.delete)} deleted, {plan.unchanged} unchanged ({mode} mode)"
     )
+    if shortened := count_shortened(plan):
+        print(f"{shortened} descriptions were shortened to fit Google's limit")
 
 
 def run_setup_google(args: argparse.Namespace) -> None:

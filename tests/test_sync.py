@@ -1,4 +1,5 @@
 import re
+import threading
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import unquote
 
@@ -7,8 +8,17 @@ import pytest
 from outlook2gcal import cli
 from outlook2gcal.config import ConfigError, load_mode
 from outlook2gcal.google_calendar import GoogleClient, GoogleError, save_calendar_id
-from outlook2gcal.graph import Event, GraphError, ReadResult
-from outlook2gcal.sync import TooManyDeletes, apply_plan, check_deletes, make_plan, to_google
+from outlook2gcal.graph import Details, Event, GraphError, ReadResult
+from outlook2gcal.sync import (
+    MAX_DESCRIPTION,
+    SHORTENED,
+    TooManyDeletes,
+    apply_plan,
+    check_deletes,
+    describe,
+    make_plan,
+    to_google,
+)
 
 START = datetime(2030, 1, 1, 12, tzinfo=UTC)
 END = datetime(2030, 3, 1, 12, tzinfo=UTC)
@@ -33,8 +43,13 @@ class FakeCalendar:
         self.writes = []
         self.fail_after = None
         self.page_size = 2
+        self.lock = threading.Lock()
 
-    def request(self, method, url, *, params, json, **kwargs):
+    def request(self, method, url, **kwargs):
+        with self.lock:
+            return self.handle(method, url, **kwargs)
+
+    def handle(self, method, url, *, params, json, **kwargs):
         event_id = unquote(url.split("/events")[1].strip("/"))
         if method == "GET":
             assert params["privateExtendedProperty"] == "outlook2gcal=1"
@@ -115,6 +130,64 @@ def test_title_mode_and_switching_back():
     assert google.sync([event("a")], "busy") == (0, 1, 0, 0)
     assert "Made-up" not in str(google.items)
     assert to_google(event("a", title=""), "title")["summary"] == "(No title)"
+
+
+DETAILS = Details(
+    location="Room 1",
+    join_url="https://meet.example/?a=1&copy=2",
+    organizer="Ada Example <ada@example.com>",
+    web_link="https://outlook.example/1",
+    attendees=("Bo Example <bo@example.com>",),
+    body="Agenda\r\n\r\n\r\nLink<https://docs.example>",
+)
+
+
+def test_full_mode_copies_details_as_text():
+    body = to_google(event("a", details=DETAILS), "full")
+    assert body["location"] == "Room 1"
+    assert body["description"] == (
+        "Join: https://meet.example/?a=1&amp;copy=2<br>"
+        "Organizer: Ada Example &lt;ada@example.com&gt;<br>"
+        "Open in Outlook: https://outlook.example/1<br><br>"
+        "Agenda<br><br>Link&lt;https://docs.example&gt;<br><br>"
+        "Attendees (1):<br>Bo Example &lt;bo@example.com&gt;"
+    )
+    # Real Google attendees could receive invitations.
+    assert "attendees" not in body
+
+
+@pytest.mark.parametrize("mode", ["busy", "title"])
+def test_details_stay_out_of_other_modes(mode):
+    body = to_google(event("a", details=DETAILS), mode)
+    assert not {"location", "description"} & set(body)
+    assert "example" not in str(body)
+
+
+def test_leaving_full_mode_removes_details():
+    google = FakeCalendar()
+    google.sync([event("a", details=DETAILS)], "full")
+    assert google.sync([event("a")], "busy") == (0, 1, 0, 0)
+    assert "example" not in str(google.items)
+
+
+def test_long_descriptions_fit_and_say_so():
+    people = tuple(f"Person {n} <person{n}@example.com>" for n in range(500))
+    text = describe(
+        Details(join_url="https://meet.example/1", attendees=people, body="<&\n" * 9000)
+    )
+    assert len(text) <= MAX_DESCRIPTION
+    assert text.startswith("Join: https://meet.example/1")
+    assert "Attendees (500)" in text
+    assert text.count(SHORTENED) == 2
+    assert not re.search(r"&(?!amp;|lt;|gt;)", text)
+
+
+def test_long_attendee_list_is_kept_when_it_fits():
+    people = tuple(f"Person {n} <person{n}@example.com>" for n in range(130))
+    text = describe(Details(attendees=people, body="Agenda"))
+    assert 2500 < len(text) <= MAX_DESCRIPTION
+    assert SHORTENED not in text
+    assert "person129@" in text
 
 
 def test_only_expected_fields_are_sent():
@@ -214,8 +287,8 @@ def commands(monkeypatch):
         def __init__(self, token):
             pass
 
-        def read_events(self, start, end, titles):
-            outlook["titles"] = titles
+        def read_events(self, start, end, mode):
+            outlook["mode"] = mode
             if isinstance(outlook["events"], Exception):
                 raise outlook["events"]
             return ReadResult(outlook["events"], 1, 0, 0)
@@ -237,7 +310,7 @@ def test_sync_command(commands, capsys):
 
     assert cli.main(["sync"]) == 0
     assert capsys.readouterr().out == ("8 created, 0 updated, 0 deleted, 0 unchanged (busy mode)\n")
-    assert outlook["titles"] is False
+    assert outlook["mode"] == "busy"
 
     google.writes = []
     outlook["events"] = []
@@ -261,9 +334,9 @@ def test_mode_setting(commands, monkeypatch, capsys):
     _, outlook = commands
     monkeypatch.setenv("OUTLOOK2GCAL_MODE", "title")
     assert cli.main(["sync", "--dry-run"]) == 0
-    assert outlook["titles"] is True
+    assert outlook["mode"] == "title"
     assert cli.main(["sync", "--dry-run", "--mode", "busy"]) == 0
-    assert outlook["titles"] is False
+    assert outlook["mode"] == "busy"
     monkeypatch.setenv("OUTLOOK2GCAL_MODE", "everything")
     with pytest.raises(ConfigError):
         load_mode()

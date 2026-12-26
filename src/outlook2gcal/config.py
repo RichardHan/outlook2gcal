@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MODE_KEY = "OUTLOOK2GCAL_MODE"
+BUSY, TITLE, FULL = MODES = ("busy", "title", "full")
 KEYS = ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET")
 
 
@@ -66,10 +67,10 @@ def _setting(key: str, environ: Mapping[str, str] | None = None) -> str | None:
 
 
 def load_mode() -> str:
-    """What to copy: "busy" (the default) or "title"."""
-    mode = _setting(MODE_KEY) or "busy"
-    if mode not in ("busy", "title"):
-        raise ConfigError(f"{MODE_KEY} must be busy or title")
+    """What to copy. The default, busy, copies times only."""
+    mode = _setting(MODE_KEY) or BUSY
+    if mode not in MODES:
+        raise ConfigError(f"{MODE_KEY} must be one of: {', '.join(MODES)}")
     return mode
 
 
