@@ -18,17 +18,37 @@ Even "Busy" blocks copy your schedule to another service. Check that your organi
 
 ## Setup
 
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+Requires macOS or Linux, Python 3.11+, [uv](https://docs.astral.sh/uv/) and a Microsoft 365 work or school account.
 
-```sh
-uv sync
-mkdir -p -m 700 ~/.config/outlook2gcal
-install -m 600 .env.example ~/.config/outlook2gcal/config.env  # then fill in your values
-```
+You bring your own app registrations; none are shared through this repo.
 
-The Entra app registration needs a client secret, the delegated `Calendars.Read` permission, and the redirect URI `http://localhost:5050/auth/callback`.
+1. Get the code and install it:
 
-Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo.
+   ```sh
+   git clone https://github.com/RichardHan/outlook2gcal.git
+   cd outlook2gcal
+   uv sync
+   ```
+
+2. Create your private config file. This keeps an existing file:
+
+   ```sh
+   mkdir -p -m 700 ~/.config/outlook2gcal
+   cp -n .env.example ~/.config/outlook2gcal/config.env
+   chmod 600 ~/.config/outlook2gcal/config.env
+   ```
+
+3. Follow [Set up your own Microsoft app registration](docs/microsoft-setup.md) and fill in `~/.config/outlook2gcal/config.env`.
+
+4. Check that it works. A browser opens for sign-in the first time:
+
+   ```sh
+   uv run outlook2gcal read --count-only
+   ```
+
+5. Optional for now, because writing to Google is not implemented yet: [set up your own Google project](docs/google-setup.md).
+
+Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo. Protect that folder like a password.
 
 ## Usage
 

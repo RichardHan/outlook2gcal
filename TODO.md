@@ -24,7 +24,7 @@ Each milestone should be its own PR.
 
 - [ ] OAuth desktop sign-in with the narrowest scope that works (try `calendar.app.created` first)
 - [ ] Create a dedicated calendar on first run and remember its ID
-- [ ] Document Google Cloud setup, including that refresh tokens expire after 7 days while the OAuth app is in "Testing"
+- [x] Document Google Cloud setup ([docs/google-setup.md](docs/google-setup.md))
 
 ## 4. Sync
 
