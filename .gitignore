@@ -8,6 +8,7 @@ config.local.*
 *token*.pickle
 *credentials*.json
 client_secret*.json
+google_client*.json
 .state/
 *.ics
 *.log

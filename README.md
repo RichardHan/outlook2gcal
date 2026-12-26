@@ -26,7 +26,10 @@ mkdir -p -m 700 ~/.config/outlook2gcal
 install -m 600 .env.example ~/.config/outlook2gcal/config.env  # then fill in your values
 ```
 
-The Entra app registration needs a client secret, the delegated `Calendars.Read` permission, and the redirect URI `http://localhost:5050/auth/callback`.
+You bring your own app registration on both sides; none is shared through this repo.
+
+- **Google:** follow [Set up your own Google project](docs/google-setup.md). It is not needed for `read`.
+- **Microsoft:** the Entra app registration needs a client secret, the delegated `Calendars.Read` permission, and the redirect URI `http://localhost:5050/auth/callback`.
 
 Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo.
 
