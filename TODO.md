@@ -28,24 +28,24 @@ Each milestone should be its own PR.
 
 ## 4. Sync
 
-- [ ] Tag each Google event with a hashed source ID and a content hash in private extended properties
-- [ ] Compare both sides, then create, update or delete only the differences
-- [ ] Handle all-day events (Google end dates are exclusive) and time zones
-- [ ] `--dry-run` prints the counts without writing
-- [ ] Running twice with no changes writes nothing
+- [x] Use a hashed source ID as the Google event ID, and store a tag and a content hash in private extended properties
+- [x] Compare both sides, then create, update or delete only the differences
+- [x] Handle all-day events (Google end dates are exclusive) and time zones
+- [x] `--dry-run` prints the counts without writing
+- [x] Running twice with no changes writes nothing
 
 ### Safety rules
 
-- [ ] Never change or delete an event without this tool's tag
-- [ ] Delete nothing unless every Outlook page was read successfully
-- [ ] Stop and ask for `--force` if a run would delete an unusually large share of events
+- [x] Never change or delete an event without this tool's tag
+- [x] Delete nothing unless every Outlook page was read successfully
+- [x] Stop and ask for `--force` if a run would delete an unusually large share of events
 
 ## 5. Privacy
 
-- [ ] Default mode `busy`: time only, title "Busy"
-- [ ] Optional mode `title`: time and title
-- [ ] Never copy body, attendees, location or meeting links
-- [ ] Do not log event titles or tokens
+- [x] Default mode `busy`: time only, title "Busy"
+- [x] Optional mode `title`: time and title
+- [x] Never copy body, attendees, location or meeting links
+- [x] Do not log event titles or tokens
 
 ## 6. Run on a schedule
 
@@ -55,9 +55,9 @@ Each milestone should be its own PR.
 
 ## 7. Tests
 
-- [ ] Fake Graph and Google clients with made-up events only
-- [ ] Cover recurring, moved, cancelled, declined, all-day and multi-day events
-- [ ] Cover paging failure, large deletions and a run interrupted halfway
+- [x] Fake Graph and Google clients with made-up events only
+- [x] Cover recurring, moved, cancelled, declined, all-day and multi-day events
+- [x] Cover paging failure, large deletions and a run interrupted halfway
 
 ## Out of scope for now
 

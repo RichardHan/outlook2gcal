@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+MODE_KEY = "OUTLOOK2GCAL_MODE"
 KEYS = ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET")
 
 
@@ -59,13 +60,24 @@ def _parse_env(text: str) -> dict[str, str]:
     return values
 
 
+def _setting(key: str, environ: Mapping[str, str] | None = None) -> str | None:
+    environ = os.environ if environ is None else environ
+    return environ.get(key) or _parse_env(read_private(config_dir() / "config.env") or "").get(key)
+
+
+def load_mode() -> str:
+    """What to copy: "busy" (the default) or "title"."""
+    mode = _setting(MODE_KEY) or "busy"
+    if mode not in ("busy", "title"):
+        raise ConfigError(f"{MODE_KEY} must be busy or title")
+    return mode
+
+
 def load_microsoft_config(environ: Mapping[str, str] | None = None) -> MicrosoftConfig:
     """Load credentials. Environment variables win over config.env."""
-    environ = os.environ if environ is None else environ
-    path = config_dir() / "config.env"
-    stored = _parse_env(read_private(path) or "")
-    values = {key: environ.get(key) or stored.get(key) for key in KEYS}
+    values = {key: _setting(key, environ) for key in KEYS}
     missing = [key for key, value in values.items() if not value]
     if missing:
+        path = config_dir() / "config.env"
         raise ConfigError(f"Missing {', '.join(missing)}. Set them in {path}")
     return MicrosoftConfig(*(values[key] for key in KEYS))

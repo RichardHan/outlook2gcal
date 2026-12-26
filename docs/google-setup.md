@@ -2,8 +2,6 @@
 
 This tool does not ship with a shared Google app. Each user creates their own Google Cloud project and OAuth client, so your credentials and calendar access stay under your control. You do this once.
 
-> The tool can create its calendar, but does not copy events yet (milestone 4 in [TODO.md](../TODO.md)).
-
 You do **not** need to create a destination calendar. The tool creates its own in step 4 and will not touch your other calendars.
 
 ## 1. Create the project and OAuth client
@@ -45,6 +43,8 @@ uv run outlook2gcal setup-google
 ```
 
 A browser opens for sign-in. The tool then creates a calendar named "Outlook" and remembers it. Use `--name "Work"` to choose another name. Running the command again reuses the same calendar.
+
+Then copy your events with `uv run outlook2gcal sync`.
 
 ## Permission requested
 
