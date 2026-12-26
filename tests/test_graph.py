@@ -3,7 +3,8 @@ from datetime import UTC, date, datetime
 import pytest
 import requests
 
-from outlook2gcal.graph import MAX_ATTEMPTS, Event, GraphClient, GraphError
+from outlook2gcal.graph import Event, GraphClient, GraphError
+from outlook2gcal.http import MAX_ATTEMPTS
 
 START = datetime(2030, 1, 1, tzinfo=UTC)
 END = datetime(2030, 2, 1, tzinfo=UTC)
@@ -28,7 +29,8 @@ class FakeGraph:
         self.calls = []
         self.waits = []
 
-    def get(self, url, **kwargs):
+    def request(self, method, url, **kwargs):
+        assert method == "GET"
         self.calls.append((url, kwargs))
         response = self.responses.pop(0)
         if isinstance(response, Exception):

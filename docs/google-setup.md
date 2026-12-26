@@ -2,9 +2,9 @@
 
 This tool does not ship with a shared Google app. Each user creates their own Google Cloud project and OAuth client, so your credentials and calendar access stay under your control. You do this once.
 
-> Writing to Google Calendar is not implemented yet (milestone 3 in [TODO.md](../TODO.md)). You can prepare the credentials now.
+> The tool can create its calendar, but does not copy events yet (milestone 4 in [TODO.md](../TODO.md)).
 
-You do **not** need to create a destination calendar. The tool will create its own on first run and will not touch your other calendars.
+You do **not** need to create a destination calendar. The tool creates its own in step 4 and will not touch your other calendars.
 
 ## 1. Create the project and OAuth client
 
@@ -27,18 +27,28 @@ A project's user type cannot be changed to or from Personal later. If you alread
 
 ## 3. Store the credentials outside the repo
 
-Replace the first path with the file you downloaded:
+The `*` matches the long name Google gives the file:
 
 ```sh
 mkdir -p -m 700 ~/.config/outlook2gcal
-install -m 600 ~/Downloads/client_secret_XXXX.json ~/.config/outlook2gcal/google_client.json
+install -m 600 ~/Downloads/client_secret_*.json ~/.config/outlook2gcal/google_client.json
 ```
+
+If you downloaded more than one, use the full file name instead, including `.json`.
 
 Then delete the copy in your downloads folder. Never commit this file or paste it into an issue.
 
+## 4. Sign in and create the calendar
+
+```sh
+uv run outlook2gcal setup-google
+```
+
+A browser opens for sign-in. The tool then creates a calendar named "Outlook" and remembers it. Use `--name "Work"` to choose another name. Running the command again reuses the same calendar.
+
 ## Permission requested
 
-The tool plans to request only `https://www.googleapis.com/auth/calendar.app.created`. It lets the tool create secondary calendars and manage the events on them.
+The tool requests only `https://www.googleapis.com/auth/calendar.app.created`. It lets the tool create secondary calendars and manage the events on them.
 
 ## If you cannot use Personal mode
 
@@ -60,6 +70,7 @@ While an External app's publishing status is **Testing**, sign-in expires after 
 | `accessNotConfigured` | The Calendar API is not enabled in this project. Repeat step 2. |
 | Sign-in is needed every 7 days | The app is External and in Testing. Use Personal mode instead. |
 | You lost the client secret | Open [Clients](https://console.cloud.google.com/auth/clients), select the client and add a new secret. |
+| The calendar from an earlier run was not found | You deleted it or signed in with another account. Run `setup-google --recreate` to make a new one. |
 | A work or school account is blocked | Your administrator may restrict third-party apps. Ask them, or use an account you manage. |
 
 Google's reference: [quick setup for personal use](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding) and [app audience](https://support.google.com/cloud/answer/15549945).

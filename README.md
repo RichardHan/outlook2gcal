@@ -2,7 +2,7 @@
 
 One-way sync from an Outlook (Microsoft 365) calendar to a dedicated Google Calendar.
 
-> **Status: early development.** It can read Outlook, but nothing is written to Google yet. See [TODO.md](TODO.md).
+> **Status: early development.** It can read Outlook and create the Google calendar, but does not copy events yet. See [TODO.md](TODO.md).
 
 ## Design
 
@@ -46,7 +46,11 @@ You bring your own app registrations; none are shared through this repo.
    uv run outlook2gcal read --count-only
    ```
 
-5. Optional for now, because writing to Google is not implemented yet: [set up your own Google project](docs/google-setup.md).
+5. Follow [Set up your own Google project](docs/google-setup.md), then sign in and create the dedicated calendar:
+
+   ```sh
+   uv run outlook2gcal setup-google
+   ```
 
 Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo. Protect that folder like a password.
 

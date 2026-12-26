@@ -7,6 +7,8 @@ from importlib.metadata import version
 
 from .auth import AuthError, SignInRequired, get_token
 from .config import ConfigError, load_microsoft_config
+from .google_auth import get_google_token
+from .google_calendar import DEFAULT_NAME, GoogleClient, GoogleError
 from .graph import Event, GraphClient, GraphError, ReadResult
 
 EXIT_ERROR = 1
@@ -33,6 +35,13 @@ def build_parser() -> argparse.ArgumentParser:
     read.add_argument(
         "--no-browser", action="store_true", help=f"exit with {EXIT_SIGN_IN} if sign-in is needed"
     )
+    google = commands.add_parser(
+        "setup-google", help="sign in to Google and create the dedicated calendar"
+    )
+    google.add_argument("--name", default=DEFAULT_NAME, help="calendar name (default: %(default)s)")
+    google.add_argument(
+        "--recreate", action="store_true", help="make a new calendar if the earlier one is gone"
+    )
     return parser
 
 
@@ -57,19 +66,30 @@ def print_result(result: ReadResult, *, count_only: bool) -> None:
             print(slot)
 
 
+def run_read(args: argparse.Namespace) -> None:
+    now = datetime.now(UTC)
+    token = get_token(load_microsoft_config(), allow_browser=not args.no_browser)
+    result = GraphClient(token).read_events(
+        now - timedelta(days=args.days_back), now + timedelta(days=args.days_ahead)
+    )
+    print_result(result, count_only=args.count_only)
+
+
+def run_setup_google(args: argparse.Namespace) -> None:
+    client = GoogleClient(get_google_token())
+    calendar = client.ensure_calendar(args.name, recreate=args.recreate)
+    action = "Created" if calendar.created else "Already set up: using"
+    print(f'{action} the Google calendar "{calendar.name}"')
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    now = datetime.now(UTC)
     try:
-        token = get_token(load_microsoft_config(), allow_browser=not args.no_browser)
-        result = GraphClient(token).read_events(
-            now - timedelta(days=args.days_back), now + timedelta(days=args.days_ahead)
-        )
+        {"read": run_read, "setup-google": run_setup_google}[args.command](args)
     except SignInRequired as exc:
         print(exc, file=sys.stderr)
         return EXIT_SIGN_IN
-    except (AuthError, ConfigError, GraphError) as exc:
+    except (AuthError, ConfigError, GoogleError, GraphError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    print_result(result, count_only=args.count_only)
     return 0

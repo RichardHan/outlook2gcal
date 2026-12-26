@@ -5,6 +5,7 @@ import pytest
 
 from outlook2gcal import cli
 from outlook2gcal.auth import SignInRequired
+from outlook2gcal.google_calendar import Calendar
 from outlook2gcal.graph import Event, GraphError, ReadResult
 
 RESULT = ReadResult(
@@ -77,3 +78,21 @@ def test_errors_set_exit_code(fake_read, monkeypatch, capsys, error, code):
     assert cli.main(["read", "--no-browser"]) == code
     captured = capsys.readouterr()
     assert captured.out == "" and captured.err
+
+
+def test_setup_google(monkeypatch, capsys):
+    calls = []
+
+    class Client:
+        def __init__(self, token):
+            pass
+
+        def ensure_calendar(self, name, recreate):
+            calls.append((name, recreate))
+            return Calendar("private-id", name, created=True)
+
+    monkeypatch.setattr(cli, "get_google_token", lambda: "token")
+    monkeypatch.setattr(cli, "GoogleClient", Client)
+    assert cli.main(["setup-google", "--name", "Work"]) == 0
+    assert capsys.readouterr().out == 'Created the Google calendar "Work"\n'
+    assert calls == [("Work", False)]
