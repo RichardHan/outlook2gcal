@@ -78,6 +78,8 @@ Choose what to copy with `OUTLOOK2GCAL_MODE` in `config.env`, or with `--mode`:
 
 Changing the mode updates the events in the window on the next run.
 
+For scheduled runs, use `sync --no-browser` and check the exit code: 0 is success, 1 is an error, 3 means sign-in is needed, and 4 means another sync is still running.
+
 `read` prints the number of events and their time slots. It never requests titles from Outlook. The first run opens a browser to sign in; later runs use the cached token. With `--no-browser`, it exits with code 3 when sign-in is needed.
 
 ## Development

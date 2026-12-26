@@ -51,8 +51,8 @@ Each milestone should be its own PR.
 ## 6. Run on a schedule
 
 - [ ] macOS `launchd` example, every 15 minutes
-- [ ] Lock so two runs cannot overlap
-- [ ] Clear message and non-zero exit code when sign-in is needed
+- [x] Lock so two runs cannot overlap
+- [x] Clear message and non-zero exit code when sign-in is needed
 
 ## 7. Tests
 

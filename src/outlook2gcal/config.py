@@ -1,8 +1,10 @@
 """Settings and private files, all kept outside the repo."""
 
+import fcntl
 import os
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,6 +51,23 @@ def read_private(path: Path) -> str | None:
     if mode & 0o077:
         raise ConfigError(f"{path} is accessible by other users. Run: chmod 600 {path}")
     return path.read_text(encoding="utf-8")
+
+
+class AlreadyRunning(Exception):
+    """Another sync holds the lock."""
+
+
+@contextmanager
+def sync_lock() -> Iterator[None]:
+    """Allow one sync at a time. The system releases the lock even after a crash."""
+    path = config_dir() / "sync.lock"
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise AlreadyRunning("Another sync is running") from None
+        yield
 
 
 def _parse_env(text: str) -> dict[str, str]:
