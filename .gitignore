@@ -1,0 +1,30 @@
+# Secrets and local state: never commit
+.env
+.env.*
+!.env.example
+config.local.*
+*token*.json
+*token*.env
+*token*.pickle
+*credentials*.json
+client_secret*.json
+.state/
+*.ics
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
