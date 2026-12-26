@@ -1,0 +1,71 @@
+"""Settings and private files, all kept outside the repo."""
+
+import os
+import tempfile
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+KEYS = ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET")
+
+
+class ConfigError(Exception):
+    """The configuration is missing or unsafe."""
+
+
+def config_dir() -> Path:
+    return Path.home() / ".config" / "outlook2gcal"
+
+
+@dataclass(frozen=True)
+class MicrosoftConfig:
+    tenant_id: str
+    client_id: str
+    client_secret: str = field(repr=False)
+
+
+def write_private(path: Path, text: str) -> None:
+    """Atomically write a file that only the current user can read."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # mkstemp creates the file with mode 0600, so it is never readable by others.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def read_private(path: Path) -> str | None:
+    """Read a private file. Return None if absent, refuse it if others can access it."""
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError:
+        return None
+    if mode & 0o077:
+        raise ConfigError(f"{path} is accessible by other users. Run: chmod 600 {path}")
+    return path.read_text(encoding="utf-8")
+
+
+def _parse_env(text: str) -> dict[str, str]:
+    values = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip().strip("'\"")
+    return values
+
+
+def load_microsoft_config(environ: Mapping[str, str] | None = None) -> MicrosoftConfig:
+    """Load credentials. Environment variables win over config.env."""
+    environ = os.environ if environ is None else environ
+    path = config_dir() / "config.env"
+    stored = _parse_env(read_private(path) or "")
+    values = {key: environ.get(key) or stored.get(key) for key in KEYS}
+    missing = [key for key, value in values.items() if not value]
+    if missing:
+        raise ConfigError(f"Missing {', '.join(missing)}. Set them in {path}")
+    return MicrosoftConfig(*(values[key] for key in KEYS))
