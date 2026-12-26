@@ -2,14 +2,21 @@
 
 import hashlib
 import json
+import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from html import escape
 
+from .config import BUSY, FULL
 from .google_calendar import TAG, GoogleClient, is_tagged
-from .graph import Event
+from .graph import Details, Event
 
-BUSY, TITLE = "busy", "title"
-MODES = (BUSY, TITLE)
+# Google silently cuts longer descriptions. A long attendee list may always use this much.
+MAX_DESCRIPTION = 8192
+MAX_ATTENDEES = 2500
+SHORTENED = "[Shortened by outlook2gcal]"
+WORKERS = 4
 # Deleting more than this many events, and more than this share, needs --force.
 MAX_DELETES = 5
 MAX_DELETE_SHARE = 0.25
@@ -28,24 +35,73 @@ class Plan:
 
 
 def to_google(event: Event, mode: str) -> dict:
-    """Build the whole Google event. Nothing else from Outlook is copied."""
+    """Build the whole Google event. Nothing else from Outlook is copied.
+
+    People are listed as text in the description. They must never be set as Google
+    attendees, because Google could then send them invitations.
+    """
     if event.all_day:
         start, end = {"date": event.start.isoformat()}, {"date": event.end.isoformat()}
     else:
         start, end = {"dateTime": event.start.isoformat()}, {"dateTime": event.end.isoformat()}
     body = {
-        "summary": (event.title or "(No title)") if mode == TITLE else "Busy",
+        "summary": "Busy" if mode == BUSY else event.title or "(No title)",
         "start": start,
         "end": end,
         "transparency": "transparent" if event.free else "opaque",
         "status": "confirmed",
         "reminders": {"useDefault": False},
     }
+    if mode == FULL and event.details:
+        body["location"] = event.details.location[:1024]
+        body["description"] = describe(event.details)
     content = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
     body["extendedProperties"] = {"private": {TAG: "1", "contentHash": content}}
     # A fixed ID makes a repeated create harmless. Google allows the characters 0-9 and a-v.
     body["id"] = hashlib.sha256(event.id.encode()).hexdigest()
     return body
+
+
+def describe(details: Details) -> str:
+    """Build the description. Google reads it as HTML, so the text is escaped."""
+    head = []
+    if details.join_url:
+        head.append(f"Join: {details.join_url}")
+    if details.organizer:
+        head.append(f"Organizer: {details.organizer}")
+    if details.web_link:
+        head.append(f"Open in Outlook: {details.web_link}")
+    people = ""
+    if details.attendees:
+        people = "\n".join([f"Attendees ({len(details.attendees)}):", *details.attendees])
+    text = re.sub(r"\n\s*\n\s*", "\n\n", details.body.replace("\r\n", "\n")).strip()
+
+    gap = "<br><br>"
+    top = _to_html("\n".join(head), MAX_DESCRIPTION // 2)
+    room = MAX_DESCRIPTION - len(top) - 2 * len(gap)
+    # The body gets the space first, but a long one still leaves some for the attendees.
+    people = _to_html(people, max(MAX_ATTENDEES, room - len(_to_html(text, room))))
+    parts = [top, _to_html(text, room - len(people)), people]
+    return gap.join(part for part in parts if part)
+
+
+def _to_html(text: str, limit: int) -> str:
+    """Escape text, cutting it so that the result fits and no entity is split."""
+    pieces = ["<br>" if char == "\n" else escape(char, quote=False) for char in text]
+    if sum(map(len, pieces)) <= limit:
+        return "".join(pieces)
+    end = f"<br>{SHORTENED}"
+    kept, size = [], len(end)
+    for piece in pieces:
+        size += len(piece)
+        if size > limit:
+            break
+        kept.append(piece)
+    return "".join(kept) + end
+
+
+def count_shortened(plan: Plan) -> int:
+    return sum(SHORTENED in body.get("description", "") for body in plan.create + plan.update)
 
 
 def make_plan(
@@ -82,12 +138,19 @@ def check_deletes(plan: Plan) -> None:
 
 def apply_plan(client: GoogleClient, calendar_id: str, plan: Plan) -> None:
     """Apply the changes. After an interruption, the next run finishes the rest."""
-    for body in plan.create:
-        client.create_event(calendar_id, body)
-    for body in plan.update:
-        client.update_event(calendar_id, body)
-    for event_id in plan.delete:
-        client.delete_event(calendar_id, event_id)
+    for action, values in (
+        (client.create_event, plan.create),
+        (client.update_event, plan.update),
+        (client.delete_event, plan.delete),
+    ):
+        with ThreadPoolExecutor(WORKERS) as pool:
+            jobs = [pool.submit(action, calendar_id, value) for value in values]
+            try:
+                for job in jobs:
+                    job.result()
+            except BaseException:
+                pool.shutdown(cancel_futures=True)  # stop at the first failure
+                raise
 
 
 def _hash(item: dict) -> str | None:

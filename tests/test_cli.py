@@ -33,8 +33,8 @@ def fake_read(monkeypatch):
         def __init__(self, token):
             pass
 
-        def read_events(self, start, end, titles):
-            assert not titles
+        def read_events(self, start, end, mode):
+            assert mode == "busy"
             windows.append((end - start).days)
             return RESULT
 

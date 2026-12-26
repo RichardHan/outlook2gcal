@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 import requests
 
-from outlook2gcal.graph import Event, GraphClient, GraphError
+from outlook2gcal.graph import Details, Event, GraphClient, GraphError
 from outlook2gcal.http import MAX_ATTEMPTS
 
 START = datetime(2030, 1, 1, tzinfo=UTC)
@@ -75,17 +75,53 @@ def test_requests_utc_window_without_private_fields():
     assert kwargs["params"]["startDateTime"] == "2030-01-01T00:00:00Z"
     assert kwargs["params"]["endDateTime"] == "2030-02-01T00:00:00Z"
     fields = set(kwargs["params"]["$select"].split(","))
-    assert not fields & {"subject", "body", "bodyPreview", "attendees", "location"}
+    assert not fields & {"subject", "body", "attendees", "organizer", "location", "onlineMeeting"}
     assert event.start == datetime(2030, 1, 7, 9, tzinfo=UTC)
 
 
 def test_titles_are_requested_only_when_asked():
     graph = FakeGraph(page(item("a", subject="Made-up title", showAs="free")))
     client = GraphClient("fake-token", session=graph)
-    event = client.read_events(START, END, titles=True).events[0]
+    event = client.read_events(START, END, mode="title").events[0]
     assert "subject" in graph.calls[0][1]["params"]["$select"].split(",")
     assert (event.title, event.free) == ("Made-up title", True)
     assert "Made-up title" not in repr(event)
+
+
+def test_full_mode_reads_details():
+    ada = {"emailAddress": {"name": "Ada Example", "address": "ada@example.com"}}
+    graph = FakeGraph(
+        page(
+            item(
+                "a",
+                subject="Made-up title",
+                body={"contentType": "text", "content": "Agenda"},
+                location={"displayName": "Room 1"},
+                organizer=ada,
+                attendees=[
+                    {**ada, "type": "required", "status": {"response": "none"}},
+                    {**ada, "type": "optional", "status": {"response": "accepted"}},
+                ],
+                onlineMeeting={"joinUrl": "https://meet.example/1"},
+            ),
+            item("b", body=None, location=None, organizer=None, attendees=None, onlineMeeting=None),
+        )
+    )
+    client = GraphClient("fake-token", session=graph)
+    full, empty = client.read_events(START, END, mode="full").events
+    assert full.details == Details(
+        location="Room 1",
+        join_url="https://meet.example/1",
+        organizer="Ada Example <ada@example.com>",
+        attendees=(
+            "Ada Example <ada@example.com>",
+            "Ada Example <ada@example.com> (optional, accepted)",
+        ),
+        body="Agenda",
+    )
+    assert empty.details == Details()
+    assert "Agenda" not in repr(full)
+    assert 'outlook.body-content-type="text"' in graph.calls[0][1]["headers"]["Prefer"]
 
 
 def test_failed_later_page_raises_instead_of_returning_part():
