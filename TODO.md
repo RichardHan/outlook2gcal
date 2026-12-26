@@ -12,13 +12,13 @@ Each milestone should be its own PR.
 
 ## 2. Read Outlook (Microsoft Graph)
 
-- [ ] Sign in with MSAL: use the cached token first, open a browser only when needed
-- [ ] Request `Calendars.Read` only
-- [ ] Read `/me/calendarView`, which expands recurring meetings
-- [ ] Follow `@odata.nextLink` to the last page
-- [ ] Respect `Retry-After` on 429 and retry temporary 5xx errors
-- [ ] Skip cancelled and declined events
-- [ ] Configurable window (default: 7 days back, 60 days ahead)
+- [x] Sign in with MSAL: use the cached token first, open a browser only when needed
+- [x] Request `Calendars.Read` only
+- [x] Read `/me/calendarView`, which expands recurring meetings
+- [x] Follow `@odata.nextLink` to the last page
+- [x] Respect `Retry-After` on 429 and retry temporary 5xx errors
+- [x] Skip cancelled and declined events
+- [x] Configurable window (default: 7 days back, 60 days ahead)
 
 ## 3. Write Google Calendar
 

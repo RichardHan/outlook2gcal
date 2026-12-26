@@ -2,7 +2,7 @@
 
 One-way sync from an Outlook (Microsoft 365) calendar to a dedicated Google Calendar.
 
-> **Status: early development.** Nothing is synced yet. See [TODO.md](TODO.md).
+> **Status: early development.** It can read Outlook, but nothing is written to Google yet. See [TODO.md](TODO.md).
 
 ## Design
 
@@ -24,10 +24,21 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 uv sync
 mkdir -p -m 700 ~/.config/outlook2gcal
 install -m 600 .env.example ~/.config/outlook2gcal/config.env  # then fill in your values
-uv run outlook2gcal --help
 ```
 
+The Entra app registration needs a client secret, the delegated `Calendars.Read` permission, and the redirect URI `http://localhost:5050/auth/callback`.
+
 Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo.
+
+## Usage
+
+```sh
+uv run outlook2gcal read                 # 7 days back, 60 days ahead
+uv run outlook2gcal read --days-back 0 --days-ahead 14
+uv run outlook2gcal read --count-only    # no time slots
+```
+
+`read` prints the number of events and their time slots. Titles are not requested from Outlook. The first run opens a browser to sign in; later runs use the cached token. With `--no-browser`, it exits with code 3 when sign-in is needed.
 
 ## Development
 
