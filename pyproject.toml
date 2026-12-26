@@ -6,7 +6,10 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = [
+    "msal>=1.31",
+    "requests>=2.32",
+]
 
 [project.scripts]
 outlook2gcal = "outlook2gcal.cli:main"
@@ -32,3 +35,7 @@ select = ["E", "F", "I", "B", "UP", "S"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
