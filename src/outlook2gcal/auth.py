@@ -45,12 +45,16 @@ def get_token(
             cache = msal.SerializableTokenCache()  # damaged cache: sign in again
 
     try:
-        app = app_factory(
-            config.client_id,
-            client_credential=config.client_secret,
-            authority=f"https://login.microsoftonline.com/{config.tenant_id}",
-            token_cache=cache,
-        )
+        try:
+            app = app_factory(
+                config.client_id,
+                client_credential=config.client_secret,
+                authority=f"https://login.microsoftonline.com/{config.tenant_id}",
+                token_cache=cache,
+            )
+        except ValueError:
+            # The original message contains the tenant ID.
+            raise AuthError("Microsoft did not accept the tenant. Check MS_TENANT_ID") from None
         accounts = app.get_accounts()
         result = app.acquire_token_silent(SCOPES, account=accounts[0]) if accounts else None
         if not result or "access_token" not in result:
