@@ -22,8 +22,8 @@ Each milestone should be its own PR.
 
 ## 3. Write Google Calendar
 
-- [ ] OAuth desktop sign-in with the narrowest scope that works (try `calendar.app.created` first)
-- [ ] Create a dedicated calendar on first run and remember its ID
+- [x] OAuth desktop sign-in with the `calendar.app.created` scope only
+- [x] Create a dedicated calendar on first run and remember its ID
 - [x] Document Google Cloud setup ([docs/google-setup.md](docs/google-setup.md))
 
 ## 4. Sync

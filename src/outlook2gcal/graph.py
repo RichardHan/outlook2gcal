@@ -4,18 +4,16 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 
 import requests
+
+from .http import RequestFailed, send
 
 BASE_URL = "https://graph.microsoft.com/v1.0"
 # Titles, bodies, attendees and locations are never requested.
 FIELDS = "id,start,end,isAllDay,isCancelled,responseStatus"
 PAGE_SIZE = 50
-MAX_ATTEMPTS = 5
-MAX_WAIT = 300
-RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class GraphError(Exception):
@@ -85,43 +83,12 @@ class GraphClient:
         return ReadResult(list(events.values()), len(seen), len(cancelled), len(declined))
 
     def _get(self, url: str, params: dict | None) -> dict:
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            response = None
-            try:
-                response = self._session.get(
-                    url, params=params, headers=self._headers, timeout=30, allow_redirects=False
-                )
-            except (requests.ConnectionError, requests.Timeout):
-                failure = "network error"
-            else:
-                if response.status_code == 200:
-                    try:
-                        return response.json()
-                    except ValueError as exc:
-                        raise GraphError("Graph returned invalid JSON") from exc
-                failure = f"HTTP {response.status_code}"
-                if response.status_code not in RETRY_STATUSES:
-                    break
-            if attempt < MAX_ATTEMPTS:
-                wait = _retry_after(response)
-                wait = 2 ** (attempt - 1) if wait is None else wait
-                if wait > MAX_WAIT:
-                    raise GraphError(f"Graph asked to wait {wait:.0f}s ({failure}); try later")
-                self._sleep(wait)
-        raise GraphError(f"Reading the calendar failed: {failure}")
-
-
-def _retry_after(response) -> float | None:
-    """Seconds to wait. The header is either a number or an HTTP date."""
-    value = response.headers.get("Retry-After") if response is not None else None
-    if not value:
-        return None
-    if value.isdigit():
-        return float(value)
-    try:
-        return max(0.0, (parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds())
-    except (TypeError, ValueError):
-        return None
+        try:
+            return send(
+                self._session, "GET", url, params=params, headers=self._headers, sleep=self._sleep
+            )
+        except RequestFailed as exc:
+            raise GraphError(f"Reading the calendar failed: {exc}") from exc
 
 
 def _is_graph_url(url: str) -> bool:
