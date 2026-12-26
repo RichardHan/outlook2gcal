@@ -2,7 +2,7 @@
 
 One-way sync from an Outlook (Microsoft 365) calendar to a dedicated Google Calendar.
 
-> **Status: planning.** Nothing is implemented yet. See [TODO.md](TODO.md).
+> **Status: early development.** Nothing is synced yet. See [TODO.md](TODO.md).
 
 ## Design
 
@@ -15,3 +15,27 @@ One-way sync from an Outlook (Microsoft 365) calendar to a dedicated Google Cale
 ## Before you use it
 
 Even "Busy" blocks copy your schedule to another service. Check that your organization allows this.
+
+## Setup
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+mkdir -p -m 700 ~/.config/outlook2gcal
+install -m 600 .env.example ~/.config/outlook2gcal/config.env  # then fill in your values
+uv run outlook2gcal --help
+```
+
+Credentials and tokens stay in `~/.config/outlook2gcal/`, never in this repo.
+
+## Development
+
+```sh
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+## License
+
+[MIT](LICENSE)

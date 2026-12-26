@@ -4,11 +4,11 @@ Each milestone should be its own PR.
 
 ## 1. Project setup
 
-- [ ] Python package with an `outlook2gcal` command
-- [ ] `.env.example` with placeholder values only
-- [ ] Keep tokens outside the repo (`~/.config/outlook2gcal/`, file mode `0600`)
-- [ ] CI: lint, tests and secret scanning
-- [ ] Choose a license
+- [x] Python package with an `outlook2gcal` command
+- [x] `.env.example` with placeholder values only
+- [x] Keep tokens outside the repo (`~/.config/outlook2gcal/`, file mode `0600`)
+- [x] CI: lint, tests and secret scanning
+- [x] Choose a license
 
 ## 2. Read Outlook (Microsoft Graph)
 
