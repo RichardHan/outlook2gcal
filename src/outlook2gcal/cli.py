@@ -6,7 +6,16 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 
 from .auth import AuthError, SignInRequired, get_token
-from .config import BUSY, MODE_KEY, MODES, ConfigError, load_microsoft_config, load_mode
+from .config import (
+    BUSY,
+    MODE_KEY,
+    MODES,
+    AlreadyRunning,
+    ConfigError,
+    load_microsoft_config,
+    load_mode,
+    sync_lock,
+)
 from .google_auth import get_google_token
 from .google_calendar import DEFAULT_NAME, GoogleClient, GoogleError, load_calendar_id
 from .graph import Event, GraphClient, GraphError, ReadResult
@@ -14,6 +23,7 @@ from .sync import TooManyDeletes, apply_plan, check_deletes, count_shortened, ma
 
 EXIT_ERROR = 1
 EXIT_SIGN_IN = 3  # 2 is argparse's usage error
+EXIT_ALREADY_RUNNING = 4
 
 
 def _days(value: str) -> int:
@@ -91,6 +101,11 @@ def run_read(args: argparse.Namespace) -> None:
 
 
 def run_sync(args: argparse.Namespace) -> None:
+    with sync_lock():
+        _sync(args)
+
+
+def _sync(args: argparse.Namespace) -> None:
     mode = args.mode or load_mode()
     calendar_id = load_calendar_id()
     if not calendar_id:
@@ -126,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     except SignInRequired as exc:
         print(exc, file=sys.stderr)
         return EXIT_SIGN_IN
+    except AlreadyRunning as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_ALREADY_RUNNING
     except (AuthError, ConfigError, GoogleError, GraphError, TooManyDeletes) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR

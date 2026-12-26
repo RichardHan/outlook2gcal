@@ -6,7 +6,7 @@ from urllib.parse import unquote
 import pytest
 
 from outlook2gcal import cli
-from outlook2gcal.config import ConfigError, load_mode
+from outlook2gcal.config import ConfigError, load_mode, sync_lock
 from outlook2gcal.google_calendar import GoogleClient, GoogleError, save_calendar_id
 from outlook2gcal.graph import Details, Event, GraphError, ReadResult
 from outlook2gcal.sync import (
@@ -319,6 +319,15 @@ def test_sync_command(commands, capsys):
     assert google.writes == []
     assert cli.main(["sync", "--force"]) == 0
     assert google.live() == []
+
+
+def test_two_syncs_cannot_overlap(commands, capsys):
+    google, _ = commands
+    with sync_lock():
+        assert cli.main(["sync"]) == 4
+    assert "Another sync" in capsys.readouterr().err
+    assert google.writes == []
+    assert cli.main(["sync"]) == 0
 
 
 def test_incomplete_outlook_read_changes_nothing(commands):
